@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment
+.env
+.env.*
+!.env.example
+apps/api/.env
+apps/web/.env*
+*.pem
+*.key
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Logs & coverage
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+coverage/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+

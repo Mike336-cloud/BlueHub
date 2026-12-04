@@ -1,0 +1,32 @@
+{
+  "name": "bluehub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BlueHub — AI-powered Blue Economy business, market, and investment intelligence platform",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @bluehub/api --filter @bluehub/web dev",
+    "build": "pnpm --filter @bluehub/shared build && pnpm -r build",
+    "typecheck": "pnpm --filter @bluehub/shared build && pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @bluehub/api db:generate",
+    "db:migrate": "pnpm --filter @bluehub/api db:migrate",
+    "db:seed": "pnpm --filter @bluehub/api db:seed",
+    "db:reset": "pnpm --filter @bluehub/api db:reset",
+    "db:studio": "pnpm --filter @bluehub/api db:studio"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.26.1"
+  }
+}
+

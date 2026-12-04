@@ -1,0 +1,544 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  BUSINESS_OWNER
+  INVESTOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum SectorStatus {
+  ACTIVE
+  DRAFT
+  ARCHIVED
+}
+
+enum BusinessStage {
+  IDEA
+  EARLY
+  GROWTH
+  ESTABLISHED
+}
+
+enum BusinessVerificationStatus {
+  UNVERIFIED
+  PENDING_REVIEW
+  VERIFIED
+  FLAGGED
+}
+
+enum BusinessMemberRole {
+  OWNER
+  MANAGER
+  VIEWER
+}
+
+enum RecordType {
+  SALE
+  EXPENSE
+  OPERATIONAL
+  INVENTORY
+}
+
+enum DataImportStatus {
+  PENDING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+}
+
+enum AIReportType {
+  PERFORMANCE_SUMMARY
+  INVESTMENT_READINESS
+}
+
+enum AIReportStatus {
+  GENERATED
+  UNAVAILABLE_FALLBACK
+  FAILED
+}
+
+enum VisibilityLevel {
+  PRIVATE
+  DISCOVERABLE
+}
+
+enum ShareGrantStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+enum OpportunityType {
+  PARTNERSHIP
+  PROCUREMENT
+  TOURISM_COLLABORATION
+  MARKET_ACCESS
+  SECTOR_PROGRAMME
+  FUNDING_PROGRAMME
+}
+
+enum OpportunityStatus {
+  ACTIVE
+  EXPIRED
+  ARCHIVED
+}
+
+// ============================================================================
+// IDENTITY & ACCESS
+// ============================================================================
+
+model User {
+  id                  String     @id @default(cuid())
+  email               String     @unique
+  passwordHash        String
+  role                UserRole
+  status              UserStatus @default(ACTIVE)
+  onboardingCompleted Boolean    @default(false)
+  lastLoginAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  profile           UserProfile?
+  refreshTokens     RefreshToken[]
+  businessMembers   BusinessMember[]
+  investorProfile   InvestorProfile?
+  dataImports       DataImport[]
+  aiReports         AIReport[]
+  shareGrantsIssued DataShareGrant[] @relation("ShareGrantIssuer")
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+
+  @@index([role, status])
+}
+
+model UserProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  fullName  String
+  phone     String?
+  county    String?
+  town      String?
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+}
+
+// ============================================================================
+// SECTOR REGISTRY & BUSINESS PROFILES
+// ============================================================================
+
+model Sector {
+  id            String       @id @default(cuid())
+  slug          String       @unique
+  name          String       @unique
+  description   String
+  icon          String
+  status        SectorStatus @default(ACTIVE)
+  sortOrder     Int          @default(0)
+  profileSchema Json
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  categories          BusinessCategory[]
+  businesses          Business[]
+  investorPreferences InvestorSectorPreference[]
+  opportunities       Opportunity[]
+
+  @@index([status, sortOrder])
+}
+
+model BusinessCategory {
+  id          String       @id @default(cuid())
+  sectorId    String
+  slug        String
+  name        String
+  description String?
+  status      SectorStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  sector     Sector     @relation(fields: [sectorId], references: [id], onDelete: Restrict)
+  businesses Business[]
+
+  @@unique([sectorId, slug])
+  @@index([sectorId, status])
+}
+
+model Business {
+  id                  String                     @id @default(cuid())
+  name                String
+  slug                String                     @unique
+  description         String
+  sectorId            String
+  categoryId          String
+  yearEstablished     Int?
+  stage               BusinessStage              @default(EARLY)
+  county              String
+  town                String?
+  productsServices    String[]
+  targetCustomers     String?
+  websiteUrl          String?
+  contactEmail        String?
+  contactPhone        String?
+  operationalCapacity String?
+  employeeCount       Int?
+  verificationStatus  BusinessVerificationStatus @default(UNVERIFIED)
+  isDemoData          Boolean                    @default(false)
+  archivedAt          DateTime?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+
+  sector             Sector               @relation(fields: [sectorId], references: [id], onDelete: Restrict)
+  category           BusinessCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  members            BusinessMember[]
+  profileData        BusinessProfileData?
+  investmentProfile  InvestmentProfile?
+  dataPermission     DataPermission?
+  financialRecords   FinancialRecord[]
+  dataImports        DataImport[]
+  aiReports          AIReport[]
+  shareGrants        DataShareGrant[]
+  connectionRequests ConnectionRequest[]
+  savedByInvestors   SavedBusiness[]
+  auditLogs          AuditLog[]
+
+  @@index([sectorId, categoryId])
+  @@index([county, stage])
+  @@index([archivedAt, verificationStatus])
+}
+
+model BusinessMember {
+  id         String             @id @default(cuid())
+  businessId String
+  userId     String
+  memberRole BusinessMemberRole @default(OWNER)
+  createdAt  DateTime           @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+model BusinessProfileData {
+  id            String   @id @default(cuid())
+  businessId    String   @unique
+  schemaVersion Int      @default(1)
+  data          Json
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model InvestmentProfile {
+  id                   String   @id @default(cuid())
+  businessId           String   @unique
+  growthObjectives     String?
+  seekingFunding       Boolean  @default(false)
+  fundingAmountMin     Decimal? @db.Decimal(14, 2)
+  fundingAmountMax     Decimal? @db.Decimal(14, 2)
+  currency             String   @default("KES")
+  fundingPurpose       String?
+  partnershipInterests String[]
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([seekingFunding])
+}
+
+// ============================================================================
+// BUSINESS RECORDS & INTELLIGENCE
+// ============================================================================
+
+model FinancialRecord {
+  id           String     @id @default(cuid())
+  businessId   String
+  recordType   RecordType
+  amount       Decimal    @db.Decimal(14, 2)
+  currency     String     @default("KES")
+  recordDate   DateTime   @db.Date
+  category     String?
+  description  String
+  metadata     Json?
+  dataImportId String?
+  isDemoData   Boolean    @default(false)
+  archivedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  dataImport DataImport? @relation(fields: [dataImportId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, recordDate])
+  @@index([businessId, recordType, archivedAt])
+}
+
+model DataImport {
+  id               String           @id @default(cuid())
+  businessId       String
+  uploadedByUserId String
+  fileName         String
+  status           DataImportStatus @default(PENDING)
+  totalRows        Int              @default(0)
+  acceptedRows     Int              @default(0)
+  rejectedRows     Int              @default(0)
+  rowErrors        Json?
+  createdAt        DateTime         @default(now())
+
+  business   Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  uploadedBy User              @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  records    FinancialRecord[]
+
+  @@index([businessId, createdAt])
+}
+
+model AIReport {
+  id                String         @id @default(cuid())
+  businessId        String
+  generatedByUserId String
+  reportType        AIReportType
+  status            AIReportStatus
+  providerName      String?
+  modelName         String?
+  periodStart       DateTime?      @db.Date
+  periodEnd         DateTime?      @db.Date
+  metricsSnapshot   Json
+  narrativeContent  Json
+  disclaimer        String
+  isDemoData        Boolean        @default(false)
+  generatedAt       DateTime       @default(now())
+
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  generatedBy User     @relation(fields: [generatedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, reportType, generatedAt])
+}
+
+// ============================================================================
+// INVESTOR DISCOVERY, PERMISSIONS & CONNECTIONS
+// ============================================================================
+
+model InvestorProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  organizationName String
+  investorType     String
+  bio              String?
+  county           String?
+  websiteUrl       String?
+  isDemoData       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user               User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preference         InvestmentPreference?
+  sectorPreferences  InvestorSectorPreference[]
+  savedBusinesses    SavedBusiness[]
+  connectionRequests ConnectionRequest[]
+  shareGrants        DataShareGrant[]
+}
+
+model InvestmentPreference {
+  id                String          @id @default(cuid())
+  investorProfileId String          @unique
+  preferredCounties String[]
+  preferredStages   BusinessStage[]
+  minTicketKes      Decimal?        @db.Decimal(14, 2)
+  maxTicketKes      Decimal?        @db.Decimal(14, 2)
+  partnershipTypes  String[]
+  investmentThesis  String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  investorProfile InvestorProfile @relation(fields: [investorProfileId], references: [id], onDelete: Cascade)
+}
+
+model InvestorSectorPreference {
+  id                String   @id @default(cuid())
+  investorProfileId String
+  sectorId          String
+  createdAt         DateTime @default(now())
+
+  investorProfile InvestorProfile @relation(fields: [investorProfileId], references: [id], onDelete: Cascade)
+  sector          Sector          @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+
+  @@unique([investorProfileId, sectorId])
+  @@index([sectorId])
+}
+
+model DataPermission {
+  id                      String          @id @default(cuid())
+  businessId              String          @unique
+  visibility              VisibilityLevel @default(PRIVATE)
+  shareFinancialSummary   Boolean         @default(false)
+  shareOperationalMetrics Boolean         @default(false)
+  shareFundingNeeds       Boolean         @default(true)
+  shareContactDetails     Boolean         @default(false)
+  updatedAt               DateTime        @updatedAt
+  createdAt               DateTime        @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([visibility])
+}
+
+model DataShareGrant {
+  id                String           @id @default(cuid())
+  businessId        String
+  investorProfileId String
+  grantedByUserId   String
+  scopes            String[]
+  status            ShareGrantStatus @default(ACTIVE)
+  notes             String?
+  grantedAt         DateTime         @default(now())
+  revokedAt         DateTime?
+  updatedAt         DateTime         @updatedAt
+
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  investorProfile InvestorProfile @relation(fields: [investorProfileId], references: [id], onDelete: Cascade)
+  grantedBy       User            @relation("ShareGrantIssuer", fields: [grantedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, investorProfileId])
+  @@index([investorProfileId, status])
+}
+
+model ConnectionRequest {
+  id                String           @id @default(cuid())
+  businessId        String
+  investorProfileId String
+  status            ConnectionStatus @default(PENDING)
+  message           String
+  responseNote      String?
+  respondedAt       DateTime?
+  isDemoData        Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  investorProfile InvestorProfile @relation(fields: [investorProfileId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status])
+  @@index([investorProfileId, status])
+}
+
+model SavedBusiness {
+  id                String   @id @default(cuid())
+  investorProfileId String
+  businessId        String
+  notes             String?
+  createdAt         DateTime @default(now())
+
+  investorProfile InvestorProfile @relation(fields: [investorProfileId], references: [id], onDelete: Cascade)
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([investorProfileId, businessId])
+}
+
+model Opportunity {
+  id                  String            @id @default(cuid())
+  sectorId            String
+  title               String
+  description         String
+  opportunityType     OpportunityType
+  categoryLabel       String?
+  eligibilityCriteria String?
+  county              String?
+  sourceName          String
+  sourceUrl           String?
+  publishedAt         DateTime          @default(now())
+  expiresAt           DateTime?
+  status              OpportunityStatus @default(ACTIVE)
+  isDemoData          Boolean           @default(true)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  sector Sector @relation(fields: [sectorId], references: [id], onDelete: Restrict)
+
+  @@index([sectorId, status])
+  @@index([opportunityType, status])
+}
+
+// ============================================================================
+// GOVERNANCE & NOTIFICATIONS
+// ============================================================================
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  businessId  String?
+  action      String
+  targetType  String
+  targetId    String
+  metadata    Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  actor    User?     @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  readAt    DateTime?
+  metadata  Json?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+

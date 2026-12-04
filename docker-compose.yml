@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bluehub-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bluehub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bluehub_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bluehub}
+    ports:
+      - '${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - bluehub_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-bluehub} -d ${POSTGRES_DB:-bluehub}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  bluehub_pgdata:
+
